@@ -1,0 +1,65 @@
+openapi: 3.0.3
+info:
+  title: FitTrack API
+  version: 1.0.0
+  description: |
+    Workout tracking API. Authentication uses an HTTP-only cookie (`ft_token`) set by `/auth/login` or `/auth/register`.
+    Errors are JSON: `{ "error": "message", "code": "machine_code" }`; validation errors add a `details` array.
+servers: [{ url: /api }]
+tags: [{ name: Auth }, { name: Profile }, { name: Exercises }, { name: Workouts }, { name: Goals }, { name: Stats }, { name: Plan }, { name: Admin }]
+components:
+  securitySchemes:
+    cookieAuth: { type: apiKey, in: cookie, name: ft_token }
+  schemas:
+    Error: { type: object, properties: { error: { type: string }, code: { type: string } } }
+    Credentials: { type: object, required: [email, password], properties: { name: { type: string }, email: { type: string, format: email }, password: { type: string, minLength: 8 } } }
+    Entry: { type: object, required: [exerciseId, sets, reps, weightKg], properties: { exerciseId: { type: integer }, sets: { type: integer, minimum: 1, maximum: 20 }, reps: { type: integer, minimum: 1, maximum: 100 }, weightKg: { type: number, minimum: 0 } } }
+    WorkoutInput: { type: object, required: [date, title, entries], properties: { date: { type: string, example: "2026-11-25" }, title: { type: string }, durationMin: { type: integer, nullable: true }, notes: { type: string }, entries: { type: array, minItems: 1, items: { $ref: "#/components/schemas/Entry" } } } }
+    Exercise: { type: object, properties: { name: { type: string }, muscleGroup: { type: string, enum: [chest, back, legs, shoulders, arms, core] }, equipment: { type: string }, difficulty: { type: string, enum: [beginner, intermediate, advanced] }, isCompound: { type: boolean } } }
+    Profile: { type: object, properties: { age: { type: integer, nullable: true }, sex: { type: string, enum: [male, female], nullable: true }, heightCm: { type: number, nullable: true }, weightKg: { type: number, nullable: true }, activityLevel: { type: string }, goal: { type: string, enum: [lose_fat, build_muscle, maintain, strength] }, experience: { type: string }, daysPerWeek: { type: integer }, sessionMinutes: { type: integer } } }
+  parameters:
+    page: { name: page, in: query, schema: { type: integer, default: 1 } }
+    limit: { name: limit, in: query, schema: { type: integer, default: 10, maximum: 100 } }
+    id: { name: id, in: path, required: true, schema: { type: integer } }
+    today: { name: today, in: query, description: Client date (YYYY-MM-DD) so streaks respect the user's timezone., schema: { type: string } }
+security: [{ cookieAuth: [] }]
+paths:
+  /auth/register: { post: { tags: [Auth], security: [], summary: Create an account and start a session, requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Credentials" } } } }, responses: { "201": { description: Created }, "400": { description: Validation error }, "409": { description: Email already registered }, "429": { description: Rate limited } } } }
+  /auth/login: { post: { tags: [Auth], security: [], summary: Log in, requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Credentials" } } } }, responses: { "200": { description: OK, sets cookie }, "401": { description: Wrong credentials }, "429": { description: Rate limited } } } }
+  /auth/logout: { post: { tags: [Auth], security: [], summary: Clear the session cookie, responses: { "200": { description: OK } } } }
+  /auth/me: { get: { tags: [Auth], summary: Current user and role, responses: { "200": { description: OK }, "401": { description: Not logged in } } } }
+  /profile:
+    get: { tags: [Profile], summary: Profile plus BMI, BMR, TDEE, calorie target and macros, responses: { "200": { description: OK } } }
+    put: { tags: [Profile], summary: Update profile fields, requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Profile" } } } }, responses: { "200": { description: OK }, "400": { description: Validation error } } }
+  /exercises:
+    get: { tags: [Exercises], summary: Search exercises (q, muscleGroup, difficulty, equipment, page, limit), parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { description: Paginated list } } }
+    post: { tags: [Exercises, Admin], summary: Create exercise (admin), requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Exercise" } } } }, responses: { "201": { description: Created }, "403": { description: Not an admin }, "409": { description: Duplicate name } } }
+  /exercises/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { tags: [Exercises], summary: Get exercise, responses: { "200": { description: OK }, "404": { description: Not found } } }
+    put: { tags: [Exercises, Admin], summary: Update exercise (admin), responses: { "200": { description: OK }, "403": { description: Not an admin } } }
+    delete: { tags: [Exercises, Admin], summary: Delete exercise (admin), responses: { "204": { description: Deleted }, "409": { description: Exercise is used in workouts } } }
+  /workouts:
+    get: { tags: [Workouts], summary: History with search and filters (q, exerciseId, from, to, page, limit), parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { description: Paginated list } } }
+    post: { tags: [Workouts], summary: Log a workout in one transaction; returns any new personal records, requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/WorkoutInput" } } } }, responses: { "201": { description: "{ workout, newRecords }" }, "400": { description: Validation error } } }
+  /workouts/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get: { tags: [Workouts], summary: One workout with its entries, responses: { "200": { description: OK }, "404": { description: Not found } } }
+    put: { tags: [Workouts], summary: Replace a workout and its entries, responses: { "200": { description: OK } } }
+    delete: { tags: [Workouts], summary: Delete a workout, responses: { "204": { description: Deleted } } }
+  /goals:
+    get: { tags: [Goals], summary: Lift goals with progress, responses: { "200": { description: OK } } }
+    post: { tags: [Goals], summary: Set a goal for an exercise (updates if one exists), responses: { "201": { description: OK } } }
+  /goals/{id}: { delete: { tags: [Goals], summary: Delete a goal, parameters: [{ $ref: "#/components/parameters/id" }], responses: { "204": { description: Deleted } } } }
+  /records: { get: { tags: [Stats], summary: Personal records (best estimated 1RM per exercise), responses: { "200": { description: OK } } } }
+  /stats/summary: { get: { tags: [Stats], summary: Totals, streak, weekly count, parameters: [{ $ref: "#/components/parameters/today" }], responses: { "200": { description: OK } } } }
+  /stats/weekly: { get: { tags: [Stats], summary: Volume for the last 8 weeks, parameters: [{ $ref: "#/components/parameters/today" }], responses: { "200": { description: OK } } } }
+  /stats/muscles: { get: { tags: [Stats], summary: Volume per muscle group (30 days), parameters: [{ $ref: "#/components/parameters/today" }], responses: { "200": { description: OK } } } }
+  /stats/progress/{exerciseId}: { get: { tags: [Stats], summary: Estimated 1RM over time for one exercise, parameters: [{ name: exerciseId, in: path, required: true, schema: { type: integer } }], responses: { "200": { description: OK } } } }
+  /plan: { get: { tags: [Plan], summary: Personalised plan from profile and history (scoring engine with adaptive difficulty), parameters: [{ $ref: "#/components/parameters/today" }], responses: { "200": { description: OK } } } }
+  /plan/today: { get: { tags: [Plan], summary: "Today's session with a per-exercise recommendation, reason and supporting data", parameters: [{ $ref: "#/components/parameters/today" }], responses: { "200": { description: OK } } } }
+  /stats/exercise/{exerciseId}: { get: { tags: [Stats], summary: "One exercise for the current user: recent sessions, best weight/reps, volume, PR and PR history", parameters: [{ name: exerciseId, in: path, required: true, schema: { type: integer } }], responses: { "200": { description: OK }, "404": { description: Unknown exercise } } } }
+  /auth/providers: { get: { tags: [Auth], security: [], summary: "Which optional sign-in methods are configured", responses: { "200": { description: OK } } } }
+  /admin/overview: { get: { tags: [Admin], summary: Platform counts (admin), responses: { "200": { description: OK }, "403": { description: Not an admin } } } }
+  /admin/users: { get: { tags: [Admin], summary: List users (admin), parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { description: Paginated list } } } }
+  /admin/users/{id}/role: { patch: { tags: [Admin], summary: Change a user's role (admin; not your own), parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { description: OK }, "400": { description: Cannot change own role } } } }

@@ -1,0 +1,13 @@
+node_modules
+dist
+.next
+.env
+*.log
+.env.*
+!.env.example
+e2e/node_modules
+e2e/test-results
+e2e/playwright-report
+
+# Generated TypeScript build info
+*.tsbuildinfo

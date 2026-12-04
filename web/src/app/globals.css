@@ -1,0 +1,28 @@
+@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,800&display=swap");
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: 7 10 22; --surface: 15 21 40; --raised: 24 32 58; --ink: 238 242 255; --muted: 150 163 196; --line: 40 52 88;
+  --accent: 124 92 255; --blue: 34 211 238; --pop: 251 191 36; --ok: 34 232 130; --danger: 255 94 94;
+  color-scheme: dark;
+}
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+body {
+  @apply bg-bg font-sans text-ink antialiased;
+  background-image: radial-gradient(900px 560px at 88% -10%, rgb(var(--accent) / 0.22), transparent 60%), radial-gradient(760px 520px at -8% 110%, rgb(var(--blue) / 0.12), transparent 60%);
+  background-attachment: fixed;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+:focus-visible { outline: 2px solid rgb(var(--pop)); outline-offset: 2px; }
+::selection { background: rgb(var(--accent) / 0.4); }
+input[type="date"] { color-scheme: dark; }
+select { color-scheme: dark; }
+
+@keyframes ft-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes ft-pop { 0% { transform: scale(0.96); } 60% { transform: scale(1.04); } 100% { transform: scale(1); } }
+.ft-in { animation: ft-in 0.28s ease-out both; }
+.ft-pop { animation: ft-pop 0.35s ease-out both; }
+.ft-pb { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
+@media (prefers-reduced-motion: reduce) { .ft-in, .ft-pop { animation: none; } * { transition-duration: 0.01ms !important; } }

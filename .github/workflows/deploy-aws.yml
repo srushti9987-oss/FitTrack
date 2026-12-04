@@ -1,0 +1,31 @@
+# TEMPLATE: manual deploy to AWS (ECR + ECS). Fill in the repository variables/secrets listed in docs/DEPLOY_AWS.md first.
+name: Deploy to AWS
+on: { workflow_dispatch: {} }
+
+permissions: { id-token: write, contents: read }
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  API_REPO: ${{ vars.ECR_API_REPO }}
+  WEB_REPO: ${{ vars.ECR_WEB_REPO }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: { role-to-assume: "${{ secrets.AWS_DEPLOY_ROLE_ARN }}", aws-region: "${{ vars.AWS_REGION }}" }
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push images
+        run: |
+          REGISTRY=${{ steps.ecr.outputs.registry }}
+          docker build -t $REGISTRY/$API_REPO:${{ github.sha }} -t $REGISTRY/$API_REPO:latest ./server
+          docker build --build-arg API_URL=${{ vars.API_INTERNAL_URL }} -t $REGISTRY/$WEB_REPO:${{ github.sha }} -t $REGISTRY/$WEB_REPO:latest ./web
+          docker push --all-tags $REGISTRY/$API_REPO
+          docker push --all-tags $REGISTRY/$WEB_REPO
+      - name: Roll out new tasks
+        run: |
+          aws ecs update-service --cluster ${{ vars.ECS_CLUSTER }} --service ${{ vars.ECS_API_SERVICE }} --force-new-deployment
+          aws ecs update-service --cluster ${{ vars.ECS_CLUSTER }} --service ${{ vars.ECS_WEB_SERVICE }} --force-new-deployment
